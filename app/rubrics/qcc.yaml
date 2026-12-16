@@ -1,0 +1,238 @@
+# QCC compliance rubric -- DRAFT derived from the CI guideline (Langkah 1 & 2).
+# Every criterion is atomic: one question, one verdict (PASS / FAIL / NA / UNSURE).
+#
+#   type: code -> deterministic function in app/checks.py (name in `check`)
+#   type: llm  -> judged by the model with `question` + `pass_when` + `fail_when` + `examples`
+#   severity: major -> a FAIL makes the step NEED REVISION
+#             minor -> reported as a note, does not change status
+#   uses: earlier steps whose extracted facts this criterion needs (cross-step check)
+#   needs_ci_definition: true -> threshold/definition still to be confirmed by the CI team
+#
+# Severities and thresholds below are PROPOSALS. The CI team owns this file.
+
+method: QCC
+version: "2026-12-draft1"
+
+steps:
+  "1.1":
+    name: Identifikasi & Stratifikasi Masalah
+    criteria:
+      - id: "1.1-A"
+        title: Perbandingan kondisi aktual vs standar ditampilkan
+        type: code
+        check: actual_vs_standard_present
+        severity: major
+      - id: "1.1-B"
+        title: Alur proses yang ditinjau jelas
+        type: llm
+        severity: major
+        needs_ci_definition: true   # always required, or only "apabila diperlukan"?
+        question: Apakah proses yang ditinjau dijelaskan dengan jelas (flow diagram atau uraian alur) sehingga pembaca paham proses dan titik masalahnya?
+        pass_when: Ada flow diagram atau uraian langkah proses yang menyebut proses yang ditinjau.
+        fail_when: Tidak ada penjelasan proses, atau proses hanya disebut namanya tanpa alur.
+      - id: "1.1-C"
+        title: Stratifikasi dimulai dari data umum (tidak jump to conclusion)
+        type: llm
+        severity: major
+        needs_ci_definition: true   # what counts as "general enough" for level 1?
+        question: Apakah stratifikasi dimulai dari level data yang umum lalu dikerucutkan bertahap ke masalah spesifik?
+        pass_when: Pareto level 1 berada pada level umum (mis. per area/line/jenis masalah keseluruhan), dan level berikutnya mengerucut dari kategori terpilih di level sebelumnya.
+        fail_when: Hanya ada satu Pareto yang sudah sangat spesifik (mis. langsung per komponen satu mesin), atau level berikutnya tidak berasal dari kategori terpilih di level sebelumnya.
+      - id: "1.1-D"
+        title: Data sesuai dengan masalah yang diangkat
+        type: llm
+        severity: major
+        question: Apakah parameter/data yang ditampilkan mengukur masalah yang diangkat?
+        pass_when: Metrik pada data (Pareto, tren) sama dengan atau langsung mengukur masalah yang dipilih.
+        fail_when: Data mengukur hal lain (mis. masalah tentang downtime tetapi data berupa jumlah defect) tanpa penjelasan hubungannya.
+      - id: "1.1-E"
+        title: Jumlah data cukup
+        type: code
+        check: data_sufficient
+        severity: major
+        needs_ci_definition: true
+        params:
+          min_periods: null        # e.g. 6 (months) -- CI team to set; null => UNSURE
+          min_data_points: null
+      - id: "1.1-F"
+        title: Diagram Pareto dibuat dengan benar
+        type: code
+        check: pareto_correct
+        severity: major
+        needs_ci_definition: true   # confirm house rules below
+        params:
+          other_labels: ["lain", "lainnya", "others", "other", "dll"]
+          require_cumulative_line: true
+      - id: "1.1-G"
+        title: Masalah terpilih adalah yang terbesar, atau ada alasan yang masuk akal
+        type: code
+        check: selected_problem_largest_or_justified
+        severity: major
+      - id: "1.1-H"
+        title: Belum menyebutkan solusi
+        type: code
+        check: no_solution_mentioned
+        severity: major
+      - id: "1.1-I"
+        title: Dijelaskan mengapa masalah ini penting untuk diselesaikan
+        type: llm
+        severity: minor
+        question: Apakah dijelaskan mengapa masalah ini penting/mendesak untuk diselesaikan?
+        pass_when: Ada pernyataan urgensi yang dikaitkan dengan data (frekuensi, dampak biaya, target, dll).
+        fail_when: Tidak ada penjelasan urgensi, atau hanya kalimat umum tanpa kaitan dengan data.
+
+  "1.2":
+    name: Penetapan Tema
+    criteria:
+      - id: "1.2-A"
+        title: Tema berbentuk kata kerja + masalah
+        type: code
+        check: theme_verb_problem
+        severity: major
+        params:
+          verbs: ["menurunkan", "meningkatkan", "mengurangi", "menaikkan", "menghilangkan", "mempercepat", "memperpendek", "menekan", "mengeliminasi"]
+      - id: "1.2-B"
+        title: Lokasi proses spesifik disebutkan
+        type: code
+        check: theme_has_location
+        severity: major
+      - id: "1.2-C"
+        title: Tema sesuai dengan data langkah 1.1
+        type: llm
+        severity: major
+        uses: ["1.1"]
+        question: Apakah parameter dan cakupan tema sama dengan masalah terpilih dan cakupan data di langkah 1.1?
+        pass_when: Parameter tema = metrik masalah terpilih di 1.1, dan lokasi/cakupan tema = cakupan data Pareto terakhir di 1.1.
+        fail_when: Parameter berbeda, atau cakupan tema lebih luas/lebih sempit dari data 1.1.
+      - id: "1.2-D"
+        title: Parameter masalah sesuai
+        type: llm
+        severity: major
+        question: Apakah parameter pada tema adalah besaran terukur yang tepat untuk masalahnya (mis. cycle time, jumlah defect, downtime), bukan aktivitas atau objek?
+        pass_when: Parameter adalah besaran terukur yang bisa naik/turun.
+        fail_when: Parameter berupa aktivitas, objek, atau tidak terukur.
+      - id: "1.2-E"
+        title: Tema menuliskan masalah, bukan solusi
+        type: code
+        check: no_solution_mentioned
+        severity: major
+
+  "1.3":
+    name: Analisa Dampak terhadap Pihak Terkait
+    criteria:
+      - id: "1.3-A"
+        title: Pihak internal dan eksternal ditinjau
+        type: code
+        check: impacts_cover_internal_external
+        severity: minor
+      - id: "1.3-B"
+        title: Dampak berhubungan dengan masalah
+        type: llm
+        severity: major
+        uses: ["1.2"]
+        question: Apakah setiap dampak yang dituliskan merupakan akibat langsung dari masalah pada tema?
+        pass_when: Setiap dampak dapat ditelusuri sebagai akibat dari masalah pada tema.
+        fail_when: Ada dampak yang tidak berhubungan dengan masalah pada tema.
+      - id: "1.3-C"
+        title: Setiap dampak memiliki harapan yang berhubungan
+        type: code
+        check: every_impact_has_expectation
+        severity: major
+      - id: "1.3-D"
+        title: Harapan berhubungan dengan dampaknya
+        type: llm
+        severity: major
+        question: Apakah setiap harapan menjawab dampak yang dipasangkan dengannya?
+        pass_when: Setiap harapan adalah kondisi yang diinginkan pihak tersebut terkait dampak yang sama.
+        fail_when: Ada harapan yang tidak berhubungan dengan dampaknya.
+      - id: "1.3-E"
+        title: Dampak potensial ditandai sebagai potensi
+        type: code
+        check: potential_impacts_labeled
+        severity: major
+      - id: "1.3-F"
+        title: Dampak spesifik terhadap masalah, didukung data
+        type: llm
+        severity: minor
+        uses: ["1.2"]
+        question: Apakah dampak dituliskan spesifik untuk masalah ini (dengan angka atau bukti bila ada), bukan pernyataan umum yang berlaku untuk masalah apa saja?
+        pass_when: Dampak menyebut besaran/bukti spesifik atau kejadian nyata terkait masalah ini.
+        fail_when: Dampak umum seperti "merugikan perusahaan" tanpa rincian.
+
+  "2.1":
+    name: Penetapan Target SMART
+    criteria:
+      - id: "2.1-S"
+        title: Specific -- metrik dan lokasi disebutkan
+        type: code
+        check: smart_specific
+        severity: major
+      - id: "2.1-M"
+        title: Measurable -- angka awal, angka target, dan satuan
+        type: code
+        check: smart_measurable
+        severity: major
+      - id: "2.1-M2"
+        title: Angka awal sesuai data kondisi aktual pada tema
+        type: code
+        check: baseline_matches_step_1_1
+        severity: major
+        uses: ["1.1"]
+        params:
+          rel_tolerance: 0.02
+      - id: "2.1-M3"
+        title: Arah target sesuai arah tema
+        type: code
+        check: target_direction_matches_theme
+        severity: major
+        uses: ["1.2"]
+      - id: "2.1-A"
+        title: Achievable -- alasan target realistis, bukan solusi
+        type: llm
+        severity: major
+        question: Apakah bagian Achievable memberikan dasar mengapa target realistis (benchmark, literatur/manual, standar, data historis, KPI) dan TIDAK berisi solusi?
+        pass_when: Ada dasar yang jelas mengapa angka target dapat dicapai.
+        fail_when: Berisi rencana solusi/tindakan, atau tidak ada dasar sama sekali.
+      - id: "2.1-R"
+        title: Relevant -- terhubung ke tujuan yang lebih besar
+        type: llm
+        severity: major
+        question: Apakah bagian Relevant menghubungkan target dengan tujuan perusahaan yang lebih besar (KPI, visi/misi, ESG, target departemen) dan parameter yang terdampak?
+        pass_when: Menyebut KPI/target organisasi yang spesifik dan kaitannya dengan parameter target.
+        fail_when: Hanya pernyataan umum tanpa menyebut tujuan atau parameter yang terdampak.
+      - id: "2.1-T"
+        title: Time-bound -- bulan dan tahun spesifik
+        type: code
+        check: smart_time_bound
+        severity: major
+
+  "2.2":
+    name: Tinjauan Faktor QCDSMPE
+    criteria:
+      - id: "2.2-A"
+        title: Data kuantitatif sebelum dan target untuk Q, C, D, P, E
+        type: code
+        check: qcdsmpe_quantitative
+        severity: major
+        params:
+          quantitative_factors: ["Q", "C", "D", "P", "E"]
+      - id: "2.2-B"
+        title: Parameter ditempatkan pada faktor yang benar
+        type: llm
+        severity: major
+        question: Apakah setiap parameter ditempatkan pada faktor QCDSMPE yang benar? Q = mutu produk/proses (defect, reject, rework); C = biaya; D = ketepatan waktu pengiriman atau waktu proses (lead time, cycle time, keterlambatan); S = keselamatan; M = semangat kerja; P = produktivitas (output per input, OEE, output per jam/orang); E = lingkungan.
+        pass_when: Semua parameter berada pada faktor yang sesuai definisi.
+        fail_when: Ada parameter yang salah faktor, terutama Q vs D atau D vs P.
+      - id: "2.2-C"
+        title: Faktor Cost dijabarkan rinci
+        type: code
+        check: cost_detailed
+        severity: minor
+      - id: "2.2-D"
+        title: Faktor yang diisi berhubungan dengan tema dan target
+        type: llm
+        severity: minor
+        uses: ["1.2", "2.1"]
+        question: Apakah setiap faktor yang diisi berhubungan secara logis dengan tema dan target (tidak dipaksakan)?
+        pass_when: Setiap faktor memiliki hubungan yang jelas dengan tema/target.
+        fail_when: Ada faktor yang diisi tanpa hubungan logis dengan tema/target.
