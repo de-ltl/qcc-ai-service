@@ -6,6 +6,7 @@ or a date lives here, not in the LLM.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Callable
 
@@ -30,6 +31,15 @@ def check(fn: CheckFn) -> CheckFn:
 
 def _norm(s: str | None) -> str:
     return (s or "").strip().lower()
+
+
+_SLIDE_REF = re.compile(r"^(slide|halaman|hal\.?|page|p\.)\s*\d+", re.I)
+
+
+def _real_location(s: str | None) -> str:
+    """Guard against the extractor returning a slide reference as a plant location."""
+    s = (s or "").strip()
+    return "" if not s or _SLIDE_REF.match(s) else s
 
 
 # ---------- 1.1 ----------
@@ -158,7 +168,7 @@ def theme_verb_problem(f, prior, p):
 
 @check
 def theme_has_location(f, prior, p):
-    if (f.get("location") or "").strip():
+    if _real_location(f.get("location")):
         return CheckResult(PASS, f"Lokasi: {f['location']}.")
     return CheckResult(FAIL, "Tema tidak menyebutkan lokasi/proses spesifik terjadinya masalah.")
 
@@ -202,7 +212,9 @@ def potential_impacts_labeled(f, prior, p):
 @check
 def smart_specific(f, prior, p):
     s = f.get("specific") or {}
-    missing = [k for k in ("metric", "location") if not (s.get(k) or "").strip()]
+    missing = [k for k in ("metric",) if not (s.get(k) or "").strip()]
+    if not _real_location(s.get("location")):
+        missing.append("location")
     if missing:
         return CheckResult(FAIL, f"Bagian Specific belum menyebutkan: {', '.join(missing)}.")
     return CheckResult(PASS, f"{s['metric']} di {s['location']}.")
