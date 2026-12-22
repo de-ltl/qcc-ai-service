@@ -6,7 +6,16 @@ from dataclasses import dataclass, field
 
 def _json_env(name: str, default: dict) -> dict:
     raw = os.getenv(name)
-    return json.loads(raw) if raw else default
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError(
+            f"{name} is not valid JSON: {raw!r}. Quote it in .env with single quotes "
+            f"and load with: set -a; source .env; set +a  (a stale value may still be "
+            f"in this shell: run 'unset {name}' or open a new terminal)"
+        ) from e
 
 
 @dataclass(frozen=True)
