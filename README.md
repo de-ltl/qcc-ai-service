@@ -34,11 +34,14 @@ Interactive docs at `/docs` once running.
 ## Run
 
 ```bash
+python3 -m venv .venv            # Ubuntu: sudo apt install python3-venv if this fails
+source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # point LLM_BASE_URL at your vLLM/SGLang server
-export $(grep -v '^#' .env | xargs)
-uvicorn app.main:app --host 0.0.0.0 --port 8080
-pytest -q              # runs against a fake LLM, no GPU needed
+python -m pytest -q              # fake LLM, no GPU needed -> 17 passed
+
+cp .env.example .env             # point LLM_BASE_URL at your vLLM/SGLang server
+set -a; source .env; set +a      # JSON values in .env must stay single-quoted
+uvicorn app.main:app --host 0.0.0.0 --port 8080   # runs in the foreground
 ```
 
 Serve Qwen with an OpenAI-compatible server that supports `response_format: json_schema`
